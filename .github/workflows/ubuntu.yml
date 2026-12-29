@@ -33,13 +33,16 @@ jobs:
     timeout-minutes: 10
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
 
     - name: zsh を導入する
       # ubuntu-24.04 ランナーに zsh はプリインストールされていない
+      # ランナーに登録済みの Microsoft の apt リポジトリは使わない。残すと、配布元が
+      # 403 を返したときに apt-get update が失敗し、dotfiles と関係なく CI が落ちる
       run: |
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
         sudo apt-get update -qq
         sudo apt-get install -y -qq zsh
 
@@ -54,7 +57,9 @@ jobs:
           esac
         done < <(git ls-files '*.sh')
         # shebang を持たない共有スクリプト
-        zsh -n .bin/shared/hictl.zsh || status=1
+        for f in .bin/shared/hictl.zsh .bin/darwin/.zsh/*.zsh; do
+          zsh -n "$f" || status=1
+        done
         exit $status
 
     - name: shellcheck
@@ -64,6 +69,13 @@ jobs:
       run: |
         shellcheck --version
         git ls-files '*.sh' -z | xargs -0 shellcheck -s bash --severity=error
+
+    - name: 振る舞いのテスト
+      # macOS の CI でも実行する。ここでは数分待たずに結果を見るために実行する
+      run: |
+        test/profile_wrapper_test.sh
+        test/aws_sso_login_browser_profile_test.sh
+        test/peco_widgets_test.sh
 
     - name: Makefile が参照するスクリプトの実在と実行権限
       run: |
@@ -111,7 +123,7 @@ jobs:
         echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester
         chmod 0440 /etc/sudoers.d/tester
 
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
 
