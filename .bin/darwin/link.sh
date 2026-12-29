@@ -13,8 +13,9 @@ SCRIPT_DIR=$(
 )
 
 # ホーム直下にリンクするドットファイル/ドットディレクトリ。
-# .claude / .codex / .gemini は実マシン側に動的データ (sessions/, history.jsonl, sqlite, 認証情報 等) を
+# .codex は実マシン側に動的データ (sessions/, history.jsonl, sqlite, 認証情報 等) を
 # 持つため、ここではディレクトリ単位でリンクせず、後段で個別リンクする。
+# .claude は専用のリポジトリが管理する。以前の動的データが残っていてもリンクしない。
 # .zsh も同様に個別リンクする（理由は下記）。
 # .config / .local はほかのアプリの実データも入るため、管理対象のファイルだけを後段で個別リンクする。
 for dotfile in "${SCRIPT_DIR}"/.??*; do
@@ -22,7 +23,6 @@ for dotfile in "${SCRIPT_DIR}"/.??*; do
   [[ "$dotfile" == "${SCRIPT_DIR}/.DS_Store" ]] && continue
   [[ "$dotfile" == "${SCRIPT_DIR}/.claude" ]] && continue
   [[ "$dotfile" == "${SCRIPT_DIR}/.codex" ]] && continue
-  [[ "$dotfile" == "${SCRIPT_DIR}/.gemini" ]] && continue
   [[ "$dotfile" == "${SCRIPT_DIR}/.zsh" ]] && continue
   [[ "$dotfile" == "${SCRIPT_DIR}/.config" ]] && continue
   [[ "$dotfile" == "${SCRIPT_DIR}/.local" ]] && continue
@@ -48,32 +48,32 @@ if [ -d "$SHARED_DIR" ]; then
   done
 fi
 
-# Claude Code 設定の個別リンク。
-# $HOME/.claude/ は実体ディレクトリのまま残し、管理対象だけシンボリックリンクに差し替える。
-CLAUDE_SRC="${SCRIPT_DIR}/.claude"
-if [ -d "$CLAUDE_SRC" ]; then
-  mkdir -p "$HOME/.claude/commands" "$HOME/.claude/hooks" "$HOME/.claude/skills"
-
-  # ルート直下のファイル
-  for f in CLAUDE.md settings.json keybindings.json; do
-    [ -f "$CLAUDE_SRC/$f" ] && ln -fnsv "$CLAUDE_SRC/$f" "$HOME/.claude/$f"
+# リポジトリから消したファイルを指していたリンクを片付ける（リンク切れを残さない）。
+# ~/.claude は専用のリポジトリの clone なので、以前のリンクが置き換えていたファイルは
+# そのリポジトリの内容に戻す。リンクだったパスだけを戻し、手元の変更には触れない。
+find "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini" -maxdepth 2 -type l -lname "${SCRIPT_DIR}/*" ! -exec test -e {} \; -print 2>/dev/null |
+  while IFS= read -r link; do
+    rm -v "$link"
+    rel="${link#"$HOME"/.claude/}"
+    if [ "$rel" != "$link" ] && [ -e "$HOME/.claude/.git" ] && [ -n "$(git -C "$HOME/.claude" ls-files -- "$rel")" ]; then
+      git -C "$HOME/.claude" restore -- "$rel" && echo "~/.claude/$rel を ~/.claude のリポジトリの内容に戻しました"
+    fi
   done
 
-  # commands/ 配下のファイル
-  for cmd in "$CLAUDE_SRC/commands"/*; do
-    [ -e "$cmd" ] && ln -fnsv "$cmd" "$HOME/.claude/commands/$(basename "$cmd")"
+# 共通の原則は ~/.claude/PRINCIPLES.md に 1 つだけ置き、Codex と Gemini CLI にも同じファイルを読ませる。
+# 手元で書いた実ファイルは上書きしない。
+PRINCIPLES="$HOME/.claude/PRINCIPLES.md"
+if [ -f "$PRINCIPLES" ]; then
+  for f in .codex/AGENTS.md .gemini/GEMINI.md; do
+    if [ -e "$HOME/$f" ] && [ ! -L "$HOME/$f" ]; then
+      echo "~/$f が実ファイルなのでリンクしません。中身を ~/.claude/PRINCIPLES.md へ移してから消してください"
+      continue
+    fi
+    mkdir -p "$(dirname "$HOME/$f")"
+    ln -fnsv "$PRINCIPLES" "$HOME/$f"
   done
-
-  # hooks/ 配下のファイル (隠しファイル含む)
-  for hook in "$CLAUDE_SRC/hooks"/* "$CLAUDE_SRC/hooks"/.??*; do
-    [ -e "$hook" ] && ln -fnsv "$hook" "$HOME/.claude/hooks/$(basename "$hook")"
-  done
-
-  # skills/ 配下のディレクトリ単位リンク
-  for skill in "$CLAUDE_SRC/skills"/*/; do
-    skill_name=$(basename "$skill")
-    ln -fnsv "${skill%/}" "$HOME/.claude/skills/$skill_name"
-  done
+else
+  echo "~/.claude/PRINCIPLES.md が無いので、Codex と Gemini CLI の共通の原則をリンクしません。~/.claude のリポジトリを clone か pull してから、もう一度 make link を実行してください"
 fi
 
 # Codex 設定の個別リンク。
@@ -87,13 +87,6 @@ if [ -d "$CODEX_SRC" ]; then
   for f in config.toml; do
     [ -f "$CODEX_SRC/$f" ] && ln -fnsv "$CODEX_SRC/$f" "$HOME/.codex/$f"
   done
-
-  # AGENTS.md は Claude Code の CLAUDE.md と同じ原則を指す。手元で書いた実ファイルは上書きしない
-  if [ -e "$HOME/.codex/AGENTS.md" ] && [ ! -L "$HOME/.codex/AGENTS.md" ]; then
-    echo "~/.codex/AGENTS.md が実ファイルなのでリンクしません。中身を .bin/darwin/.claude/CLAUDE.md へ移してから消してください"
-  else
-    ln -fnsv "$CODEX_SRC/AGENTS.md" "$HOME/.codex/AGENTS.md"
-  fi
 
   # rules/ 配下のファイル
   for rule in "$CODEX_SRC/rules"/*; do
@@ -118,21 +111,6 @@ if [ -d "${SCRIPT_DIR}/.local/bin" ]; then
     [ -f "$f" ] && ln -fnsv "$f" "$HOME/.local/bin/$(basename "$f")"
   done
 fi
-
-# Gemini CLI の設定の個別リンク。$HOME/.gemini/ は認証情報を持つ実体ディレクトリのまま残す。
-# GEMINI.md は Claude Code の CLAUDE.md と同じ原則を指す。手元で書いた実ファイルは上書きしない
-GEMINI_SRC="${SCRIPT_DIR}/.gemini"
-if [ -d "$GEMINI_SRC" ]; then
-  mkdir -p "$HOME/.gemini"
-  if [ -e "$HOME/.gemini/GEMINI.md" ] && [ ! -L "$HOME/.gemini/GEMINI.md" ]; then
-    echo "~/.gemini/GEMINI.md が実ファイルなのでリンクしません。中身を .bin/darwin/.claude/CLAUDE.md へ移してから消してください"
-  else
-    ln -fnsv "$GEMINI_SRC/GEMINI.md" "$HOME/.gemini/GEMINI.md"
-  fi
-fi
-
-# リポジトリから消したファイルを指していたリンクを片付ける（リンク切れを残さない）。
-find "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini" -maxdepth 2 -type l -lname "${SCRIPT_DIR}/*" ! -exec test -e {} \; -delete 2>/dev/null || true
 
 # 場所ごとにアカウント(gh / claude / aws の設定)を切り替えるラッパー。
 # ~/.local/profile-bin は実体ディレクトリとして作り、本体とコマンドごとの後処理(_ で始まる

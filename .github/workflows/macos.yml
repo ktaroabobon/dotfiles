@@ -96,6 +96,14 @@ jobs:
       if: always()
       run: test/aws_sso_login_browser_profile_test.sh
 
+    - name: Check peco key bindings
+      if: always()
+      run: test/peco_widgets_test.sh
+
+    - name: Check ~/.claude handover
+      if: always()
+      run: test/darwin/claude_handover_test.sh
+
     - name: Check the repository is left clean
       if: always()
       # link.sh / cobalt2.sh はホーム側のファイルを書き換えるが、link 後の
