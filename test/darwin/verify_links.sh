@@ -43,11 +43,11 @@ check() {
 }
 
 echo "--- ホーム直下のドットファイル ---"
-# .claude / .codex / .gemini / .zsh / .local はディレクトリごとではなく中身を個別にリンクする
+# .codex / .zsh / .local はディレクトリごとではなく中身を個別にリンクする。.claude は専用のリポジトリが管理する
 for f in "$DARWIN_DIR"/.??*; do
   base=$(basename "$f")
   case "$base" in
-    .git | .DS_Store | .claude | .codex | .gemini | .zsh | .local) continue ;;
+    .git | .DS_Store | .claude | .codex | .zsh | .local) continue ;;
   esac
   check "$HOME/$base" "$f"
 done
@@ -60,40 +60,26 @@ for f in "$DARWIN_DIR"/.zsh/* "$SHARED_DIR"/*; do
 done
 
 echo
-echo "--- ~/.claude ---"
-for f in CLAUDE.md settings.json keybindings.json; do
-  [ -f "$DARWIN_DIR/.claude/$f" ] || continue
-  check "$HOME/.claude/$f" "$DARWIN_DIR/.claude/$f"
-done
-for d in commands hooks; do
-  for f in "$DARWIN_DIR/.claude/$d"/* "$DARWIN_DIR/.claude/$d"/.??*; do
-    [ -e "$f" ] || continue
-    check "$HOME/.claude/$d/$(basename "$f")" "$f"
+echo "--- 共通の原則 (~/.claude/PRINCIPLES.md) ---"
+if [ -f "$HOME/.claude/PRINCIPLES.md" ]; then
+  for f in .codex/AGENTS.md .gemini/GEMINI.md; do
+    # 手元で書いた実ファイルには link.sh が触らない
+    [ -e "$HOME/$f" ] && [ ! -L "$HOME/$f" ] && continue
+    check "$HOME/$f" "$HOME/.claude/PRINCIPLES.md"
   done
-done
-for d in "$DARWIN_DIR/.claude/skills"/*/; do
-  [ -d "$d" ] || continue
-  check "$HOME/.claude/skills/$(basename "$d")" "${d%/}"
-done
+else
+  echo "~/.claude/PRINCIPLES.md が無いので確認しません"
+fi
 
 echo
 echo "--- ~/.codex ---"
 if [ -f "$DARWIN_DIR/.codex/config.toml" ]; then
   check "$HOME/.codex/config.toml" "$DARWIN_DIR/.codex/config.toml"
 fi
-if [ -e "$DARWIN_DIR/.codex/AGENTS.md" ]; then
-  check "$HOME/.codex/AGENTS.md" "$DARWIN_DIR/.codex/AGENTS.md"
-fi
 for f in "$DARWIN_DIR/.codex/rules"/*; do
   [ -e "$f" ] || continue
   check "$HOME/.codex/rules/$(basename "$f")" "$f"
 done
-
-echo
-echo "--- ~/.gemini ---"
-if [ -e "$DARWIN_DIR/.gemini/GEMINI.md" ]; then
-  check "$HOME/.gemini/GEMINI.md" "$DARWIN_DIR/.gemini/GEMINI.md"
-fi
 
 echo
 echo "--- ~/.local/profile-bin ---"

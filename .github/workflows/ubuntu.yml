@@ -76,6 +76,7 @@ jobs:
         test/profile_wrapper_test.sh
         test/aws_sso_login_browser_profile_test.sh
         test/peco_widgets_test.sh
+        test/darwin/claude_handover_test.sh
 
     - name: Makefile が参照するスクリプトの実在と実行権限
       run: |
